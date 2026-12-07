@@ -1,13 +1,16 @@
 local luaRoot = "Auto Send Read Books To Camp/Mods/AutoSendReadBooksToCamp/ScriptExtender/Lua/"
+---@type table<string, any>
 local settings
 local duplicate
 local actions
 
-MCM = {
-    Get = function(id) return settings[id] end,
-}
+MCM = {}
 
-local function silent() end
+---@param id string
+---@return any
+function MCM.Get(id) return settings[id] end
+
+local function silent(...) end
 ASRBTCPrint = silent
 ASRBTCTest = silent
 ASRBTCDebug = silent

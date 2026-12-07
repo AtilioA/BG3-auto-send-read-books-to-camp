@@ -1,4 +1,4 @@
 RequireFiles("Server/Helpers/", {
-  "Printer",
-  "BookHandler",
+    "Printer",
+    "BookHandler",
 })

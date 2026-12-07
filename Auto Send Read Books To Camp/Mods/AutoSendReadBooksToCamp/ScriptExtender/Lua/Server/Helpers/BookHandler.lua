@@ -11,9 +11,16 @@ function BookHandler.IsBookItemRetainlisted(bookItem)
         return false
     end
 
-    ASRBTCDebug(2,
-        "Checking if item is a quest/story item: " ..
-        bookItem .. " (" .. type(bookItem) .. ")" .. " - " .. Osi.IsStoryItem(bookItem))
+    ASRBTCDebug(
+        2,
+        "Checking if item is a quest/story item: "
+            .. bookItem
+            .. " ("
+            .. type(bookItem)
+            .. ")"
+            .. " - "
+            .. Osi.IsStoryItem(bookItem)
+    )
     local isQuestItem = VCHelpers.Inventory:IsProbablyQuestItem(bookItem)
     local isMarkedAsWare = VCHelpers.Ware:IsWare(bookItem)
 
@@ -32,6 +39,7 @@ end
 
 --- Check if the item (book) has been read.
 ---@param object any The item to check
+---@return boolean
 function BookHandler.HasBeenRead(object)
     local bookID = Osi.GetBookID(object)
 
@@ -64,13 +72,18 @@ function BookHandler.ShouldBeProcessed(item)
     return true
 end
 
-function BookHandler.SendBookToChest(character, item)
-    Osi.SendToCampChest(item, Osi.GetHostCharacter())
+--- Send a book to the camp chest.
+---@param _character CHARACTER
+---@param item GUIDSTRING
+function BookHandler.SendBookToChest(_character, item)
+    local host = Osi.GetHostCharacter()
+    if host ~= nil then Osi.SendToCampChest(item, host) end
 end
 
----@param character GUIDSTRING
+---@param character CHARACTER
 function BookHandler.ProcessInventoryBooks(character)
     local shallow = MCM.Get("ignore_nested")
+    ---@type string[]?
     local books = VCHelpers.Book:GetBooksInInventory(character, shallow)
 
     if books ~= nil then
@@ -81,20 +94,22 @@ function BookHandler.ProcessInventoryBooks(character)
     end
 end
 
----@param character GUIDSTRING
----@param item EntityHandle
+---@param character CHARACTER
+---@param item GUIDSTRING
 function BookHandler.ProcessBook(character, item)
-    if VCHelpers.Inventory:IsItemInPartyInventory(item) and BookHandler.ShouldBeProcessed(item) then
+    ---@type boolean
+    local inPartyInventory = VCHelpers.Inventory:IsItemInPartyInventory(item)
+    if inPartyInventory and BookHandler.ShouldBeProcessed(item) then
         BookHandler.ProcessPotentialMarkAsWare(character, item)
     end
 end
 
----@param character GUIDSTRING
----@param item EntityHandle
+---@param character CHARACTER
+---@param item GUIDSTRING
 function BookHandler.ProcessPotentialMarkAsWare(character, item)
-    local markAllAsWare = not MCM.Get('mark_only_duplicates')
+    local markAllAsWare = not MCM.Get("mark_only_duplicates")
     local isDuplicate = VCHelpers.Inventory:IsItemInCampChest(item)
-    local markAsWareInstead = MCM.Get('mark_as_ware_instead')
+    local markAsWareInstead = MCM.Get("mark_as_ware_instead")
 
     if markAsWareInstead and (markAllAsWare or isDuplicate) then
         VCHelpers.Ware:MarkAsWare(item)
