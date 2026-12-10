@@ -50,6 +50,9 @@ function SubscribedEvents.SubscribeToEvents()
         conditionalWrapper(EHandlers.OnGameBookInterfaceClosed)
     )
 
+    -- Complete pending camp-chest splits and re-apply MBAR read rarity on newly split books.
+    Ext.Osiris.RegisterListener("AddedTo", 3, "after", conditionalWrapper(EHandlers.OnAddedTo))
+
     Ext.ModEvents.BG3MCM["MCM_Setting_Saved"]:Subscribe(conditionalWrapper(EHandlers.OnMCMSettingSaved))
 end
 
