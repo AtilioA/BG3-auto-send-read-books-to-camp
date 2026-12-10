@@ -41,5 +41,6 @@ luac.out
 
 ignore/
 output/
+tests/
 *.pak
 *.code-workspace
