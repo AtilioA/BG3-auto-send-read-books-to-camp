@@ -35,10 +35,35 @@ local function bookIn(holder)
     return Osi.GetItemByTemplateInInventory(BOOK_TEMPLATE, holder)
 end
 
+---@param holder string
+---@return string
+local function mustBookIn(holder)
+    return assert(bookIn(holder), "no test book in " .. holder)
+end
+
+--- Predicate for ctx.waitUntil: the test book in holder is a ware.
+---@param holder string
+---@return fun(): boolean
+local function wareIn(holder)
+    return function()
+        local item = bookIn(holder)
+        return item ~= nil and VCHelpers.Ware:IsWare(item)
+    end
+end
+
+---@param holder string
+---@return fun(object: string, inventoryHolder: string): boolean
+local function bookAddedTo(holder)
+    return function(object, inventoryHolder)
+        return sameGuid(inventoryHolder, holder) and sameGuid(Osi.GetTemplate(object), BOOK_TEMPLATE)
+    end
+end
+
 ---@param item string
 ---@return integer
 local function rarityOf(item)
-    return Ext.Entity.Get(item).Value.Rarity
+    local entity = assert(Ext.Entity.Get(item), "no entity for " .. item)
+    return assert(entity.Value, "no Value component on " .. item).Rarity
 end
 
 --- Skip unless MBAR, its read-book mod variables, and the camp chest are ready.
@@ -66,16 +91,18 @@ end
 --- Mark the test book read in MBAR; reassign readBooks because nested writes do not persist.
 ---@param ctx any
 local function markBookRead(ctx)
+    local vars = assert(FMBRVars, "MBAR mod variables are not ready")
     local bookId = BOOK_ID
-    local old = FMBRVars.readBooks[bookId]
+    local old = vars.readBooks[bookId]
     ctx.sandbox:TrackRestore(function()
-        local readBooks = FMBRVars.readBooks
+        local readBooks = vars.readBooks
         readBooks[bookId] = old
-        FMBRVars.readBooks = readBooks
+        vars.readBooks = readBooks
     end)
-    local readBooks = FMBRVars.readBooks
-    readBooks[bookId] = Ext.Template.GetRootTemplate(BOOK_TEMPLATE).DisplayName.Handle.Handle
-    FMBRVars.readBooks = readBooks
+    local template = Ext.Template.GetRootTemplate(BOOK_TEMPLATE) --[[@as ItemTemplate]]
+    local readBooks = vars.readBooks
+    readBooks[bookId] = template.DisplayName.Handle.Handle
+    vars.readBooks = readBooks
 end
 
 --- Add books and wait for AddedTo; every copy in the party and the camp chest is removed afterwards.
@@ -98,9 +125,7 @@ local function addBooks(ctx, holder, count)
     end)
     local item = ctx.waitForEvent("AddedTo", {
         timeoutTicks = WAIT.timeoutTicks,
-        match = function(object, inventoryHolder)
-            return sameGuid(inventoryHolder, holder) and sameGuid(Osi.GetTemplate(object), BOOK_TEMPLATE)
-        end,
+        match = bookAddedTo(holder),
     })
     return item
 end
@@ -112,9 +137,7 @@ local function waitForChestArrival(ctx, trigger)
     Ext.OnNextTick(trigger)
     ctx.waitForEvent("AddedTo", {
         timeoutTicks = WAIT.timeoutTicks,
-        match = function(object, inventoryHolder)
-            return sameGuid(inventoryHolder, campChest()) and sameGuid(Osi.GetTemplate(object), BOOK_TEMPLATE)
-        end,
+        match = bookAddedTo(campChest()),
     })
 end
 
@@ -138,13 +161,10 @@ end
 --- Assert that a 3-book stack was split: 1 plain copy in the chest, 2 ware copies with Gale.
 ---@param ctx any
 local function expectStackSplit(ctx)
-    ctx.waitUntil(function()
-        local partyCopy = bookIn(GALE)
-        return partyCopy ~= nil and VCHelpers.Ware:IsWare(partyCopy)
-    end, WAIT)
+    ctx.waitUntil(wareIn(GALE), WAIT)
     D.expect(countIn(campChest())).toBe(1)
     D.expect(countIn(GALE)).toBe(2)
-    D.expect(VCHelpers.Ware:IsWare(bookIn(campChest()))).toBeFalsy()
+    D.expect(VCHelpers.Ware:IsWare(mustBookIn(campChest()))).toBeFalsy()
 end
 
 D.describe("ASRBTC 2.0.4 camp arrival", { tags = { "e2e", "server", "destructive" } }, function()
@@ -165,13 +185,10 @@ D.describe("ASRBTC 2.0.4 camp arrival", { tags = { "e2e", "server", "destructive
             EHandlers.OnTeleportedToCamp(GALE)
             EHandlers.OnTeleportedToCamp(SHADOWHEART)
         end)
-        ctx.waitUntil(function()
-            local extra = bookIn(SHADOWHEART)
-            return extra ~= nil and VCHelpers.Ware:IsWare(extra)
-        end, WAIT)
+        ctx.waitUntil(wareIn(SHADOWHEART), WAIT)
         D.expect(countIn(campChest())).toBe(1)
         D.expect(countIn(SHADOWHEART)).toBe(1)
-        D.expect(VCHelpers.Ware:IsWare(bookIn(campChest()))).toBeFalsy()
+        D.expect(VCHelpers.Ware:IsWare(mustBookIn(campChest()))).toBeFalsy()
     end)
 
     D.test("split books keep their MBAR read rarity", function(ctx)
@@ -186,7 +203,7 @@ D.describe("ASRBTC 2.0.4 camp arrival", { tags = { "e2e", "server", "destructive
             return chestCopy ~= nil and rarityOf(chestCopy) == readRarity
         end, WAIT)
         D.expect(countIn(GALE)).toBe(2)
-        D.expect(rarityOf(bookIn(GALE))).toBe(readRarity)
+        D.expect(rarityOf(mustBookIn(GALE))).toBe(readRarity)
     end)
 end)
 
@@ -204,7 +221,7 @@ D.describe("ASRBTC 2.0.4 book close", { tags = { "e2e", "server", "destructive" 
         stage(ctx, { process_instantly = true })
         local chestCopy = addBooks(ctx, campChest(), 1)
         -- The handler is synchronous, so its decision is final when it returns.
-        EHandlers.OnGameBookInterfaceClosed(chestCopy, Osi.GetHostCharacter())
+        EHandlers.OnGameBookInterfaceClosed(chestCopy, assert(Osi.GetHostCharacter(), "no host character"))
         D.expect(VCHelpers.Ware:IsWare(chestCopy)).toBeFalsy()
         D.expect(countIn(campChest())).toBe(1)
     end)
