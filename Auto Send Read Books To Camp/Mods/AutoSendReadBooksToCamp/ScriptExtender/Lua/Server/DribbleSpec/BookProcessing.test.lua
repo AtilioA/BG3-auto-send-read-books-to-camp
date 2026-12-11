@@ -1,6 +1,7 @@
 -- E2E tests for the 2.0.4 fixes: camp-arrival splits and the camp chest guard on book close.
 -- Camp-arrival trigger: real camp movement through Osi.PROC_TeleportToFromCamp(host), the camp button's proc in GLO_Camp.
 -- In camp it takes the host's party out (TeleportedFromCamp); outside it sends the party to camp (TeleportedToCamp), which ASRBTC handles through its own listener.
+-- Entering camp also sends the party's other read books to the chest; the suite assumes a test save and accepts that, since every check filters on BOOK_TEMPLATE.
 -- Book-close trigger: Osi.OpenCustomBookUI opened no book widget and carries no item, so the tests call
 -- EHandlers.OnGameBookInterfaceClosed directly.
 
