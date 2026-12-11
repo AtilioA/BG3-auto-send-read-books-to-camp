@@ -73,6 +73,16 @@ local function requirePreconditions(ctx)
     -- `ModVariables == nil` raises in BG3SE, so test truthiness.
     if not FMBRVars or not FMBRVars.readBooks then ctx.skip("MBAR mod variables are not ready") end
     if campChest() == nil then ctx.skip("No active camp chest") end
+    local host = Osi.GetHostCharacter()
+    for _, character in ipairs({ GALE, SHADOWHEART }) do
+        if host == nil or Osi.IsInPartyWith(character, host) ~= 1 then
+            ctx.skip(character .. " is not in the host's party")
+        end
+    end
+    -- Teardown removes every copy of the test book, so a save that already owns it is not usable.
+    for _, holder in ipairs({ GALE, SHADOWHEART, campChest() }) do
+        if countIn(holder) > 0 then ctx.skip("The save already has the test book in " .. holder) end
+    end
 end
 
 --- Set MCM options and restore the old values after the test.
@@ -150,7 +160,7 @@ local function stage(ctx, extra)
     ctx.sandbox:TrackRestore(function()
         BookHandler.ClearPendingCampTransfers()
     end)
-    local options = { mark_as_ware_instead = true, mark_only_duplicates = true }
+    local options = { mod_enabled = true, mark_as_ware_instead = true, mark_only_duplicates = true }
     for id, value in pairs(extra or {}) do
         options[id] = value
     end
@@ -193,7 +203,11 @@ D.describe("ASRBTC 2.0.4 camp arrival", { tags = { "e2e", "server", "destructive
 
     D.test("split books keep their MBAR read rarity", function(ctx)
         stage(ctx)
-        local readRarity = Mods.Fallen_Mark_As_Read.GetMCM("RARITY")
+        local mbar = Mods.Fallen_Mark_As_Read
+        if mbar.GetMCM("UPDATE_RARITY") == false then ctx.skip("MBAR rarity updates are off") end
+        local readRarity = mbar.GetMCM("RARITY")
+        -- The book's stats rarity is Common (0); a read rarity of 0 would pass without any sync.
+        if readRarity == 0 then ctx.skip("MBAR read rarity is Common, the book's base rarity") end
         addBooks(ctx, GALE, 3)
         waitForChestArrival(ctx, function()
             EHandlers.OnTeleportedToCamp(GALE)
