@@ -35,6 +35,7 @@ RequireFiles("Server/", {
     "Helpers/_Init",
     "EventHandlers",
     "SubscribedEvents",
+    "DribbleSpec/_Init",
 })
 
 local MODVERSION = Ext.Mod.GetMod(ModuleUUID).Info.ModVersion
