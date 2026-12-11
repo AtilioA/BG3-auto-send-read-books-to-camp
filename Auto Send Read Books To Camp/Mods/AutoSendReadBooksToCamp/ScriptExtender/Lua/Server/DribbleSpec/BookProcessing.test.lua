@@ -1,9 +1,7 @@
 -- E2E tests for the 2.0.4 fixes: camp-arrival splits and the camp chest guard on book close.
 -- Camp-arrival trigger: real camp movement through Osi.PROC_TeleportToFromCamp(host), the camp button's proc in GLO_Camp.
--- In camp it takes the host's party out (TeleportedFromCamp); outside it sends the party to camp (TeleportedToCamp), which ASRBTC handles through its own listener.
 -- Entering camp also sends the party's other read books to the chest; the suite assumes a test save and accepts that, since every check filters on BOOK_TEMPLATE.
--- Book-close trigger: Osi.OpenCustomBookUI opened no book widget and carries no item, so the tests call
--- EHandlers.OnGameBookInterfaceClosed directly.
+-- Book-close trigger: Osi.OpenCustomBookUI opened no book widget and carries no item, so the tests call EHandlers.OnGameBookInterfaceClosed directly.
 
 -- BOOK_GEN_Planes_AdventuresMorrowAstral root template (norbsearch), book ID GEN_Planes_AdventuresMorrowAstral.
 local BOOK_TEMPLATE = "f3e33547-67fc-4383-a115-f286df2613bb"
@@ -171,6 +169,7 @@ local function waitForChestArrival(ctx, trigger)
 end
 
 --- Press the camp button for the host's party: enter camp from outside, or leave it from inside.
+-- In a save where the party is already in camp, Osi.PROC_Camp_TeleportToCamp moves the character but raises no TeleportedToCamp.
 local function toggleCamp()
     Osi.PROC_TeleportToFromCamp((assert(Osi.GetHostCharacter(), "no host character")))
 end
@@ -239,9 +238,12 @@ D.describe("ASRBTC 2.0.4 camp arrival", { tags = { "e2e", "server", "destructive
         addBooks(ctx, GALE, 1)
         addBooks(ctx, SHADOWHEART, 1)
         waitForChestArrival(ctx, toggleCamp)
-        ctx.waitUntil(wareIn(SHADOWHEART), WAIT)
+        -- The story raises TeleportedToCamp per character in no fixed order; whichever copy is processed second is the ware.
+        ctx.waitUntil(function()
+            return wareIn(GALE)() or wareIn(SHADOWHEART)()
+        end, WAIT)
         D.expect(countIn(campChest())).toBe(1)
-        D.expect(countIn(SHADOWHEART)).toBe(1)
+        D.expect(countIn(GALE) + countIn(SHADOWHEART)).toBe(1)
         D.expect(VCHelpers.Ware:IsWare(mustBookIn(campChest()))).toBeFalsy()
     end)
 
