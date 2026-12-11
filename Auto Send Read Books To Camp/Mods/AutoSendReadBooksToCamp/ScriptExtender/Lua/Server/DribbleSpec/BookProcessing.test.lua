@@ -1,6 +1,6 @@
 -- E2E tests for the 2.0.4 fixes: camp-arrival splits and the camp chest guard on book close.
--- Camp-arrival trigger: probe found none. The party was already in camp, and Osi.PROC_Camp_TeleportToCamp moved
--- Gale inside camp without raising TeleportedToCamp, so the tests call EHandlers.OnTeleportedToCamp directly.
+-- Camp-arrival trigger: real camp movement through Osi.PROC_TeleportToFromCamp(host), the camp button's proc in GLO_Camp.
+-- In camp it takes the host's party out (TeleportedFromCamp); outside it sends the party to camp (TeleportedToCamp), which ASRBTC handles through its own listener.
 -- Book-close trigger: Osi.OpenCustomBookUI opened no book widget and carries no item, so the tests call
 -- EHandlers.OnGameBookInterfaceClosed directly.
 
@@ -10,6 +10,10 @@ local BOOK_ID = "GEN_Planes_AdventuresMorrowAstral"
 local GALE = "S_Player_Gale_ad9af97d-75da-406a-ae13-7071c563f604"
 local SHADOWHEART = "S_Player_ShadowHeart_3ed74f06-3c60-42dc-83f6-f034cb47c679"
 local WAIT = { timeoutTicks = 60 }
+-- Camp moves can load another level, so they get a wider bound.
+local CAMP_WAIT = { timeoutTicks = 1800 }
+-- Set by GLO_Camp on TeleportedToCamp and cleared on TeleportedFromCamp.
+local IN_CAMP_TAG = "7fe47378-d9dc-48b4-b7be-53efbfbdca20"
 
 ---@param a string?
 ---@param b string?
@@ -57,6 +61,20 @@ local function bookAddedTo(holder)
     return function(object, inventoryHolder)
         return sameGuid(inventoryHolder, holder) and sameGuid(Osi.GetTemplate(object), BOOK_TEMPLATE)
     end
+end
+
+---@param target string
+---@return fun(character: string): boolean
+local function characterIs(target)
+    return function(character)
+        return sameGuid(character, target)
+    end
+end
+
+---@param character string
+---@return boolean
+local function inCamp(character)
+    return Osi.IsTagged(character, IN_CAMP_TAG) == 1
 end
 
 ---@param item string
@@ -146,9 +164,37 @@ end
 local function waitForChestArrival(ctx, trigger)
     Ext.OnNextTick(trigger)
     ctx.waitForEvent("AddedTo", {
-        timeoutTicks = WAIT.timeoutTicks,
+        timeoutTicks = CAMP_WAIT.timeoutTicks,
         match = bookAddedTo(campChest()),
     })
+end
+
+--- Press the camp button for the host's party: enter camp from outside, or leave it from inside.
+local function toggleCamp()
+    Osi.PROC_TeleportToFromCamp(assert(Osi.GetHostCharacter(), "no host character"))
+end
+
+--- Toggle camp and wait until Gale raises the given camp event.
+---@param ctx any
+---@param event "TeleportedToCamp"|"TeleportedFromCamp"
+local function moveParty(ctx, event)
+    Ext.OnNextTick(toggleCamp)
+    ctx.waitForEvent(event, { timeoutTicks = CAMP_WAIT.timeoutTicks, match = characterIs(GALE) })
+end
+
+--- Take the party out of camp so the test can bring it back; afterwards put it back where it started.
+---@param ctx any
+local function leaveCamp(ctx)
+    local startedInCamp = inCamp(GALE)
+    ctx.sandbox:TrackRestore(function()
+        if inCamp(GALE) == startedInCamp then return end
+        if startedInCamp then
+            moveParty(ctx, "TeleportedToCamp")
+        else
+            moveParty(ctx, "TeleportedFromCamp")
+        end
+    end)
+    if startedInCamp then moveParty(ctx, "TeleportedFromCamp") end
 end
 
 --- Common setup: preconditions, pending-state cleanup, and duplicate-ware options.
@@ -180,21 +226,18 @@ end
 D.describe("ASRBTC 2.0.4 camp arrival", { tags = { "e2e", "server", "destructive" } }, function()
     D.test("a stack of 3 read books sends 1 copy to the chest and marks 2 as wares", function(ctx)
         stage(ctx)
+        leaveCamp(ctx)
         addBooks(ctx, GALE, 3)
-        waitForChestArrival(ctx, function()
-            EHandlers.OnTeleportedToCamp(GALE)
-        end)
+        waitForChestArrival(ctx, toggleCamp)
         expectStackSplit(ctx)
     end)
 
     D.test("separate duplicate read books moved in one transfer mark the extra copy as a ware", function(ctx)
         stage(ctx)
+        leaveCamp(ctx)
         addBooks(ctx, GALE, 1)
         addBooks(ctx, SHADOWHEART, 1)
-        waitForChestArrival(ctx, function()
-            EHandlers.OnTeleportedToCamp(GALE)
-            EHandlers.OnTeleportedToCamp(SHADOWHEART)
-        end)
+        waitForChestArrival(ctx, toggleCamp)
         ctx.waitUntil(wareIn(SHADOWHEART), WAIT)
         D.expect(countIn(campChest())).toBe(1)
         D.expect(countIn(SHADOWHEART)).toBe(1)
@@ -208,10 +251,9 @@ D.describe("ASRBTC 2.0.4 camp arrival", { tags = { "e2e", "server", "destructive
         local readRarity = mbar.GetMCM("RARITY")
         -- The book's stats rarity is Common (0); a read rarity of 0 would pass without any sync.
         if readRarity == 0 then ctx.skip("MBAR read rarity is Common, the book's base rarity") end
+        leaveCamp(ctx)
         addBooks(ctx, GALE, 3)
-        waitForChestArrival(ctx, function()
-            EHandlers.OnTeleportedToCamp(GALE)
-        end)
+        waitForChestArrival(ctx, toggleCamp)
         ctx.waitUntil(function()
             local chestCopy = bookIn(campChest())
             return chestCopy ~= nil and rarityOf(chestCopy) == readRarity
