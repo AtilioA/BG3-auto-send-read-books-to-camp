@@ -43,7 +43,7 @@ end
 ---@param holder string
 ---@return string
 local function mustBookIn(holder)
-    return assert(bookIn(holder), "no test book in " .. holder)
+    return (assert(bookIn(holder), "no test book in " .. holder))
 end
 
 --- Predicate for ctx.waitUntil: the test book in holder is a ware.
@@ -172,7 +172,7 @@ end
 
 --- Press the camp button for the host's party: enter camp from outside, or leave it from inside.
 local function toggleCamp()
-    Osi.PROC_TeleportToFromCamp(assert(Osi.GetHostCharacter(), "no host character"))
+    Osi.PROC_TeleportToFromCamp((assert(Osi.GetHostCharacter(), "no host character")))
 end
 
 --- Toggle camp and wait until Gale raises the given camp event.
